@@ -13,42 +13,78 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="style.css">
   <style>
+    .calls-intro { max-width:620px; }
+    .calls-intro p { margin-top:5px; color:var(--text-secondary); font-size:.86rem; line-height:1.5; }
     .calls-upload { display:flex; align-items:center; gap:16px; }
     .calls-upload .upload-info { flex:1; min-width:0; }
     .calls-upload.dragging { border-color:var(--accent-indigo); background:var(--bg-hover); }
     .calls-toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+    .calls-filter-card { display:flex; flex-direction:column; gap:14px; }
+    .calls-filter-title { font-size:.8rem; color:var(--text-secondary); font-weight:600; }
     .calls-field { display:flex; flex-direction:column; gap:6px; color:var(--text-secondary); font-size:.78rem; }
     .calls-field input, .calls-field select {
-      min-height:38px; background:var(--bg-main); border:1px solid var(--border-color);
+      min-height:40px; background:var(--bg-main); border:1px solid var(--border-color);
       border-radius:7px; color:var(--text-primary); padding:7px 10px; font:inherit;
     }
     .calls-field select option { background:var(--bg-card); }
-    .calls-status { color:var(--text-secondary); font-size:.8rem; min-height:1.2em; }
+    .calls-reset {
+      min-height:40px; padding:7px 12px; border:1px solid var(--border-color); border-radius:7px;
+      color:var(--text-primary); background:var(--bg-main); font:inherit; cursor:pointer;
+    }
+    .calls-reset:hover { border-color:var(--accent-indigo); }
+    .calls-status { color:var(--text-secondary); font-size:.8rem; line-height:1.4; }
     .calls-status.error { color:#fca5a5; }
-    .calls-kpi-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
-    .calls-kpi { background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--radius); padding:18px; min-width:0; }
-    .calls-kpi-label { color:var(--text-secondary); font-size:.76rem; text-transform:uppercase; letter-spacing:.04em; }
-    .calls-kpi-value { margin-top:8px; font-size:1.55rem; font-weight:700; overflow-wrap:anywhere; }
-    .calls-kpi-note { margin-top:5px; font-size:.75rem; color:var(--text-secondary); }
+    .calls-empty-state { padding:34px 20px; background:var(--bg-card); border:1px dashed var(--border-color); border-radius:var(--radius); text-align:center; }
+    .calls-empty-state h2 { font-size:1.05rem; }
+    .calls-empty-state p { margin:8px auto 0; max-width:560px; color:var(--text-secondary); font-size:.86rem; line-height:1.55; }
+    .calls-dashboard { display:flex; flex-direction:column; gap:24px; }
+    .calls-dashboard[hidden], .calls-empty-state[hidden] { display:none; }
+    .calls-section-heading { display:flex; flex-direction:column; gap:5px; }
+    .calls-section-heading h2 { font-size:1.08rem; }
+    .calls-section-heading p { color:var(--text-secondary); font-size:.8rem; line-height:1.5; }
+    .calls-section-kicker { color:#a5b4fc; font-size:.68rem; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
+    .calls-kpi-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; }
+    .calls-kpi { background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--radius); padding:16px; min-width:0; }
+    .calls-kpi-label { color:var(--text-secondary); font-size:.7rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; line-height:1.4; }
+    .calls-kpi-value { margin-top:9px; font-size:1.5rem; font-weight:700; overflow-wrap:anywhere; }
+    .calls-kpi-note { margin-top:6px; font-size:.73rem; color:var(--text-secondary); line-height:1.45; }
+    .calls-insight-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+    .calls-insight { background:linear-gradient(140deg,rgba(99,102,241,.13),rgba(30,41,59,.55)); border:1px solid var(--border-color); border-radius:10px; padding:15px 16px; min-width:0; }
+    .calls-insight-label { color:var(--text-secondary); font-size:.7rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+    .calls-insight-value { margin-top:6px; font-size:1rem; font-weight:700; overflow-wrap:anywhere; }
+    .calls-insight-note { margin-top:5px; color:var(--text-secondary); font-size:.74rem; line-height:1.45; }
     .calls-charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
-    .calls-charts .chart-card { min-width:0; }
-    .calls-chart-container { position:relative; height:300px; }
+    .calls-chart-card { min-width:0; }
+    .calls-chart-card h3 { font-size:.95rem; }
+    .calls-chart-card .card-header { margin-bottom:-8px; }
+    .calls-chart-help { color:var(--text-secondary); font-size:.74rem; line-height:1.45; }
+    .calls-chart-container { position:relative; height:300px; width:100%; }
     .calls-table-card { min-width:0; }
-    .calls-table-card .table-wrapper { max-height:430px; }
-    .calls-number { text-align:right; white-space:nowrap; }
-    .calls-footnote { color:var(--text-secondary); font-size:.76rem; line-height:1.5; }
-    .calls-empty { color:var(--text-secondary); text-align:center; padding:24px; }
-    @media (max-width:900px) {
-      .calls-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .calls-table-card .table-wrapper { max-height:440px; }
+    .calls-table-card table { min-width:760px; }
+    .calls-table-card.daily table { min-width:700px; }
+    .calls-number { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .calls-rank { color:var(--text-secondary); width:44px; }
+    .calls-person { font-weight:600; white-space:nowrap; }
+    .calls-table-note { margin-top:10px; color:var(--text-secondary); font-size:.74rem; line-height:1.5; }
+    .calls-footnote { color:var(--text-secondary); font-size:.74rem; line-height:1.55; padding:0 2px; }
+    .calls-badge { display:inline-block; background:rgba(99,102,241,.16); color:#c7d2fe; padding:3px 7px; border-radius:5px; font-size:.72rem; white-space:nowrap; }
+    @media (max-width:1100px) {
+      .calls-kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    }
+    @media (max-width:800px) {
       .calls-charts { grid-template-columns:1fr; }
+      .calls-insight-grid { grid-template-columns:1fr; }
     }
     @media (max-width:560px) {
-      .calls-kpi-grid { grid-template-columns:1fr 1fr; gap:10px; }
-      .calls-kpi { padding:14px; }
+      .calls-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+      .calls-kpi { padding:13px; }
       .calls-kpi-value { font-size:1.2rem; }
       .calls-upload { flex-wrap:wrap; }
       .calls-upload .btn-upload { margin-left:auto; }
-      .calls-field { flex:1 1 140px; }
+      .calls-field { flex:1 1 135px; }
+      .calls-chart-container { height:260px; }
+      .calls-header-controls { width:100%; }
     }
   </style>
 </head>
@@ -57,7 +93,7 @@
     <header class="main-header">
       <div class="header-title">
         <h1>Dashboard de Ligações</h1>
-        <p>Visão geral de chamadas recebidas e realizadas por período e pessoa</p>
+        <p>Indicadores e análises de chamadas recebidas e realizadas</p>
       </div>
       <div class="header-controls">
         <a href="index.html" class="btn-upload" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
@@ -83,7 +119,8 @@
       </div>
     </section>
 
-    <section class="table-card">
+    <section class="table-card calls-filter-card" aria-label="Filtros do relatório">
+      <div class="calls-filter-title">Filtros do relatório</div>
       <div class="calls-toolbar">
         <label class="calls-field">
           Data inicial
@@ -99,73 +136,173 @@
             <option value="ALL">Todas as pessoas</option>
           </select>
         </label>
-        <span class="calls-status" id="callsStatus" role="status" aria-live="polite">
-          Carregue uma planilha para visualizar o dashboard.
-        </span>
+        <button type="button" class="calls-reset" id="callsReset" disabled>Limpar filtros</button>
       </div>
+      <span class="calls-status" id="callsStatus" role="status" aria-live="polite">
+        Carregue uma planilha para visualizar o dashboard.
+      </span>
     </section>
 
-    <section class="calls-kpi-grid" aria-label="Indicadores de ligações">
-      <article class="calls-kpi">
-        <div class="calls-kpi-label">Total de ligações</div>
-        <div class="calls-kpi-value" id="callsTotal">—</div>
-        <div class="calls-kpi-note" id="callsRecordsNote">Registros no período</div>
-      </article>
-      <article class="calls-kpi">
-        <div class="calls-kpi-label">Recebidas</div>
-        <div class="calls-kpi-value" id="callsReceived">—</div>
-        <div class="calls-kpi-note" id="callsReceivedShare">—</div>
-      </article>
-      <article class="calls-kpi">
-        <div class="calls-kpi-label">Realizadas</div>
-        <div class="calls-kpi-value" id="callsMade">—</div>
-        <div class="calls-kpi-note" id="callsMadeShare">—</div>
-      </article>
-      <article class="calls-kpi">
-        <div class="calls-kpi-label">Tempo médio por ligação</div>
-        <div class="calls-kpi-value" id="callsAverage">—</div>
-        <div class="calls-kpi-note" id="callsTimeTotal">Tempo total: —</div>
-      </article>
+    <section class="calls-empty-state" id="callsEmptyState">
+      <h2>Carregue um relatório para começar</h2>
+      <p>Depois da importação, os indicadores, gráficos e tabelas serão atualizados com o período e a pessoa selecionados acima. A planilha é lida localmente neste navegador.</p>
     </section>
 
-    <section class="calls-charts">
-      <article class="chart-card">
-        <div class="card-header"><h3>Volume diário de ligações</h3></div>
-        <div class="calls-chart-container"><canvas id="callsDailyChart"></canvas></div>
-      </article>
-      <article class="chart-card">
-        <div class="card-header"><h3>Recebidas x realizadas por dia</h3></div>
-        <div class="calls-chart-container"><canvas id="callsDirectionChart"></canvas></div>
-      </article>
-      <article class="chart-card">
-        <div class="card-header"><h3>Volume de ligações por pessoa (Top 10)</h3></div>
-        <div class="calls-chart-container"><canvas id="callsPeopleChart"></canvas></div>
-      </article>
-      <article class="table-card calls-table-card">
-        <div class="card-header"><h3>Resumo por pessoa</h3></div>
-        <div class="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Pessoa</th>
-                <th class="calls-number">Total</th>
-                <th class="calls-number">Recebidas</th>
-                <th class="calls-number">Realizadas</th>
-                <th class="calls-number">Tempo total</th>
-                <th class="calls-number">Média/ligação</th>
-              </tr>
-            </thead>
-            <tbody id="callsPeopleTable">
-              <tr><td class="calls-empty" colspan="6">Aguardando dados da planilha...</td></tr>
-            </tbody>
-          </table>
+    <div class="calls-dashboard" id="callsDashboard" hidden>
+      <section>
+        <div class="calls-section-heading">
+          <span class="calls-section-kicker">Resumo</span>
+          <h2>Indicadores do período</h2>
+          <p>Todos os valores abaixo respeitam os filtros selecionados.</p>
         </div>
-      </article>
-    </section>
+        <div class="calls-kpi-grid" aria-label="Indicadores de ligações" style="margin-top:12px;">
+          <article class="calls-kpi">
+            <div class="calls-kpi-label">Total de ligações</div>
+            <div class="calls-kpi-value" id="callsTotal">—</div>
+            <div class="calls-kpi-note" id="callsRecordsNote">—</div>
+          </article>
+          <article class="calls-kpi">
+            <div class="calls-kpi-label">Recebidas</div>
+            <div class="calls-kpi-value" id="callsReceived">—</div>
+            <div class="calls-kpi-note" id="callsReceivedShare">—</div>
+          </article>
+          <article class="calls-kpi">
+            <div class="calls-kpi-label">Realizadas</div>
+            <div class="calls-kpi-value" id="callsMade">—</div>
+            <div class="calls-kpi-note" id="callsMadeShare">—</div>
+          </article>
+          <article class="calls-kpi">
+            <div class="calls-kpi-label">Tempo total em chamadas</div>
+            <div class="calls-kpi-value" id="callsTimeTotal">—</div>
+            <div class="calls-kpi-note" id="callsTimeSplit">Recebidas: — · Realizadas: —</div>
+          </article>
+          <article class="calls-kpi">
+            <div class="calls-kpi-label">Duração média</div>
+            <div class="calls-kpi-value" id="callsAverage">—</div>
+            <div class="calls-kpi-note">Tempo total dividido pelo total de ligações</div>
+          </article>
+          <article class="calls-kpi">
+            <div class="calls-kpi-label">Dias com chamadas</div>
+            <div class="calls-kpi-value" id="callsActiveDays">—</div>
+            <div class="calls-kpi-note" id="callsDaysNote">—</div>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <div class="calls-section-heading">
+          <span class="calls-section-kicker">Destaques</span>
+          <h2>O que chama atenção neste período</h2>
+        </div>
+        <div class="calls-insight-grid" style="margin-top:12px;">
+          <article class="calls-insight">
+            <div class="calls-insight-label">Dia mais movimentado</div>
+            <div class="calls-insight-value" id="callsPeakDay">—</div>
+            <div class="calls-insight-note" id="callsPeakDayNote">—</div>
+          </article>
+          <article class="calls-insight">
+            <div class="calls-insight-label">Maior volume por pessoa</div>
+            <div class="calls-insight-value" id="callsPeakPerson">—</div>
+            <div class="calls-insight-note" id="callsPeakPersonNote">—</div>
+          </article>
+          <article class="calls-insight">
+            <div class="calls-insight-label">Tipo mais frequente</div>
+            <div class="calls-insight-value" id="callsLeadingType">—</div>
+            <div class="calls-insight-note" id="callsLeadingTypeNote">—</div>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <div class="calls-section-heading">
+          <span class="calls-section-kicker">Gráficos</span>
+          <h2>Volume, duração e distribuição</h2>
+          <p>Passe o cursor sobre os dados para ver os valores detalhados.</p>
+        </div>
+        <div class="calls-charts" style="margin-top:12px;">
+          <article class="chart-card calls-chart-card">
+            <div class="card-header"><h3>Ligações por dia</h3></div>
+            <p class="calls-chart-help">Composição do volume diário: recebidas e realizadas.</p>
+            <div class="calls-chart-container"><canvas id="callsDailyChart"></canvas></div>
+          </article>
+          <article class="chart-card calls-chart-card">
+            <div class="card-header"><h3>Ligações por pessoa · Top 10</h3></div>
+            <p class="calls-chart-help">Comparação do volume e do tipo de ligação para as 10 pessoas mais ativas.</p>
+            <div class="calls-chart-container"><canvas id="callsPeopleChart"></canvas></div>
+          </article>
+          <article class="chart-card calls-chart-card">
+            <div class="card-header"><h3>Duração média por dia</h3></div>
+            <p class="calls-chart-help">Minutos totais do dia divididos pelo número de chamadas daquele dia.</p>
+            <div class="calls-chart-container"><canvas id="callsAverageChart"></canvas></div>
+          </article>
+          <article class="chart-card calls-chart-card">
+            <div class="card-header"><h3>Distribuição do tempo por tipo</h3></div>
+            <p class="calls-chart-help">Participação no tempo total de conversa, não no número de ligações.</p>
+            <div class="calls-chart-container"><canvas id="callsTimeMixChart"></canvas></div>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <div class="calls-section-heading">
+          <span class="calls-section-kicker">Detalhamento</span>
+          <h2>Resumo diário</h2>
+          <p>Uma linha por dia, incluindo o destaque individual de cada data.</p>
+        </div>
+        <article class="table-card calls-table-card daily" style="margin-top:12px;">
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th class="calls-number">Recebidas</th>
+                  <th class="calls-number">Realizadas</th>
+                  <th class="calls-number">Total</th>
+                  <th class="calls-number">Tempo total</th>
+                  <th class="calls-number">Média/ligação</th>
+                  <th>Maior volume</th>
+                </tr>
+              </thead>
+              <tbody id="callsDailyTable"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section>
+        <div class="calls-section-heading">
+          <span class="calls-section-kicker">Equipe</span>
+          <h2>Desempenho por pessoa</h2>
+          <p>Ordenado pelo total de ligações. A participação é calculada sobre o volume do período filtrado.</p>
+        </div>
+        <article class="table-card calls-table-card" style="margin-top:12px;">
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Pessoa</th>
+                  <th class="calls-number">Recebidas</th>
+                  <th class="calls-number">Min. recebidos</th>
+                  <th class="calls-number">Realizadas</th>
+                  <th class="calls-number">Min. realizados</th>
+                  <th class="calls-number">Total</th>
+                  <th class="calls-number">% do total</th>
+                  <th class="calls-number">Dias ativos</th>
+                  <th class="calls-number">Tempo total</th>
+                  <th class="calls-number">Média/ligação</th>
+                </tr>
+              </thead>
+              <tbody id="callsPeopleTable"></tbody>
+            </table>
+          </div>
+          <p class="calls-table-note">“Dias ativos” conta datas distintas com registro para a pessoa. A duração média considera recebidas e realizadas em conjunto.</p>
+        </article>
+      </section>
+    </div>
 
     <p class="calls-footnote">
-      Os totais são calculados somente a partir das linhas com uma pessoa identificada. Linhas de total geral sem nome são ignoradas para evitar duplicidade.
-      As informações da planilha são processadas localmente no navegador.
+      Fonte: colunas Recebidas, Realizadas, Min. recebidos e Min. realizados. Linhas sem nome (totais gerais da planilha) são excluídas para evitar duplicidade. Os dados permanecem no navegador e não são enviados a um servidor.
     </p>
   </div>
 
