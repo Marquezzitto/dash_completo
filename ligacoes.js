@@ -11,6 +11,11 @@
   const statusBadgeText = document.getElementById('callsStatusBadgeText');
   const dashboard = document.getElementById('callsDashboard');
   const emptyState = document.getElementById('callsEmptyState');
+  const chartColors = {
+    received: '#2dd4bf',
+    made: '#fb923c',
+    average: '#a3e635'
+  };
   let records = [];
   let dailyChart = null;
   let peopleChart = null;
@@ -163,6 +168,72 @@
       month: '2-digit',
       year: 'numeric'
     }).format(new Date(parts[0], parts[1] - 1, parts[2]));
+  }
+
+  function isoDateLabel(date) {
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0')
+    ].join('-');
+  }
+
+  function weekStart(isoDate) {
+    const parts = isoDate.split('-').map(Number);
+    const date = new Date(parts[0], parts[1] - 1, parts[2]);
+    date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+    return isoDateLabel(date);
+  }
+
+  function addDays(isoDate, days) {
+    const parts = isoDate.split('-').map(Number);
+    const date = new Date(parts[0], parts[1] - 1, parts[2]);
+    date.setDate(date.getDate() + days);
+    return isoDateLabel(date);
+  }
+
+  function prepareChartPeriods(daily) {
+    if (daily.length <= 14) {
+      return {
+        weekly: false,
+        items: daily.map(day => ({
+          ...day,
+          label: dateLabel(day.key),
+          detail: longDateLabel(day.key)
+        }))
+      };
+    }
+
+    const weeks = new Map();
+    daily.forEach(day => {
+      const start = weekStart(day.key);
+      if (!weeks.has(start)) {
+        weeks.set(start, {
+          key: start,
+          end: addDays(start, 6),
+          received: 0,
+          made: 0,
+          receivedMinutes: 0,
+          madeMinutes: 0
+        });
+      }
+      const week = weeks.get(start);
+      week.received += day.received;
+      week.made += day.made;
+      week.receivedMinutes += day.receivedMinutes;
+      week.madeMinutes += day.madeMinutes;
+    });
+
+    return {
+      weekly: true,
+      items: Array.from(weeks.values())
+        .sort((a, b) => a.key.localeCompare(b.key))
+        .map(week => ({
+          ...week,
+          label: `Sem. ${dateLabel(week.key)}`,
+          detail: `Semana de ${longDateLabel(week.key)} a ${longDateLabel(week.end)}`
+        }))
+    };
   }
 
   function formatPercent(value) {
@@ -331,28 +402,37 @@
     };
   }
 
-  function renderCharts(daily, people) {
+  function renderCharts(daily, people, chartPeriods) {
     [dailyChart, peopleChart, averageChart, timeMixChart].forEach(chart => {
       if (chart) chart.destroy();
     });
-    const labels = daily.map(item => dateLabel(item.key));
-    const peopleTop = people.slice(0, 10);
+    const labels = chartPeriods.items.map(item => item.label);
+    const peopleTop = people.slice(0, 5);
 
     dailyChart = new Chart(document.getElementById('callsDailyChart'), {
       type: 'bar',
       data: {
         labels,
         datasets: [
-          { label: 'Recebidas', data: daily.map(item => item.received), backgroundColor: '#38bdf8', borderRadius: 4, stack: 'calls' },
-          { label: 'Realizadas', data: daily.map(item => item.made), backgroundColor: '#a78bfa', borderRadius: 4, stack: 'calls' }
+          { label: 'Recebidas', data: chartPeriods.items.map(item => item.received), backgroundColor: chartColors.received, borderRadius: 6, borderSkipped: false, categoryPercentage: .68, barPercentage: .82, stack: 'calls' },
+          { label: 'Realizadas', data: chartPeriods.items.map(item => item.made), backgroundColor: chartColors.made, borderRadius: 6, borderSkipped: false, categoryPercentage: .68, barPercentage: .82, stack: 'calls' }
         ]
       },
       options: {
         ...baseChartOptions(),
+        plugins: {
+          ...baseChartOptions().plugins,
+          tooltip: {
+            callbacks: {
+              title: items => items.length ? chartPeriods.items[items[0].dataIndex].detail : '',
+              label: context => `${context.dataset.label}: ${formatInteger(context.parsed.y)} ligações`
+            }
+          }
+        },
         scales: {
           x: {
             stacked: true,
-            ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 9, maxRotation: 0 },
+            ticks: { color: '#cbd5e1', autoSkip: true, maxTicksLimit: chartPeriods.weekly ? 8 : 9, maxRotation: 0, padding: 8 },
             grid: { display: false }
           },
           y: countScale('Número de ligações')
@@ -365,8 +445,8 @@
       data: {
         labels: peopleTop.map(item => item.key),
         datasets: [
-          { label: 'Recebidas', data: peopleTop.map(item => item.received), backgroundColor: '#38bdf8', borderRadius: 4, stack: 'calls' },
-          { label: 'Realizadas', data: peopleTop.map(item => item.made), backgroundColor: '#a78bfa', borderRadius: 4, stack: 'calls' }
+          { label: 'Recebidas', data: peopleTop.map(item => item.received), backgroundColor: chartColors.received, borderRadius: 6, borderSkipped: false, categoryPercentage: .62, barPercentage: .78, stack: 'calls' },
+          { label: 'Realizadas', data: peopleTop.map(item => item.made), backgroundColor: chartColors.made, borderRadius: 6, borderSkipped: false, categoryPercentage: .62, barPercentage: .78, stack: 'calls' }
         ]
       },
       options: {
@@ -400,15 +480,16 @@
         labels,
         datasets: [{
           label: 'Minutos por ligação',
-          data: daily.map(item => {
+          data: chartPeriods.items.map(item => {
             const calls = item.received + item.made;
             return calls ? (item.receivedMinutes + item.madeMinutes) / calls : 0;
           }),
-          borderColor: '#34d399',
-          backgroundColor: 'rgba(52,211,153,.15)',
-          pointBackgroundColor: '#34d399',
-          pointRadius: 4,
-          tension: .25,
+          borderColor: chartColors.average,
+          backgroundColor: 'rgba(163,230,53,.12)',
+          pointBackgroundColor: chartColors.average,
+          pointRadius: chartPeriods.weekly ? 3 : 4,
+          pointHoverRadius: 6,
+          tension: .28,
           fill: true
         }]
       },
@@ -423,7 +504,7 @@
           }
         },
         scales: {
-          x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 9, maxRotation: 0 }, grid: { display: false } },
+          x: { ticks: { color: '#cbd5e1', autoSkip: true, maxTicksLimit: chartPeriods.weekly ? 8 : 9, maxRotation: 0, padding: 8 }, grid: { display: false } },
           y: {
             beginAtZero: true,
             title: { display: true, text: 'Minutos por ligação', color: '#94a3b8', font: { size: 11 } },
@@ -442,7 +523,7 @@
         labels: ['Tempo em ligações recebidas', 'Tempo em ligações realizadas'],
         datasets: [{
           data: [receivedMinutes, madeMinutes],
-          backgroundColor: ['#38bdf8', '#a78bfa'],
+          backgroundColor: [chartColors.received, chartColors.made],
           borderColor: '#1e293b',
           borderWidth: 3,
           hoverOffset: 6
@@ -523,9 +604,31 @@
       totalCalls ? `${formatInteger(leadingCount)} ligações · ${formatPercent(leadingShare)} do volume total` : 'Ajuste os filtros ou carregue um relatório.'
     );
 
+    const chartPeriods = prepareChartPeriods(daily);
+    setMetric(
+      'callsDailyChartHeading',
+      chartPeriods.weekly ? 'Ligações por semana' : 'Ligações por dia'
+    );
+    setMetric(
+      'callsDailyChartHelp',
+      chartPeriods.weekly
+        ? 'Períodos acima de 14 dias são agrupados por semana para facilitar a comparação. O resumo diário abaixo mantém os valores exatos.'
+        : 'Composição do volume do período: recebidas e realizadas por dia.'
+    );
+    setMetric(
+      'callsAverageChartHeading',
+      chartPeriods.weekly ? 'Duração média por semana' : 'Duração média por dia'
+    );
+    setMetric(
+      'callsAverageChartHelp',
+      chartPeriods.weekly
+        ? 'Minutos totais da semana divididos pelo número de chamadas daquela semana.'
+        : 'Minutos totais do dia divididos pelo número de chamadas daquele dia.'
+    );
+
     if (personSelect.value === 'ALL') {
-      setMetric('callsPeopleChartHeading', 'Top 10 pessoas por volume');
-      setMetric('callsPeopleChartHelp', 'Recebidas e realizadas para as pessoas com mais chamadas. Clique em uma barra para filtrar o painel por essa pessoa.');
+      setMetric('callsPeopleChartHeading', 'Top 5 pessoas por volume');
+      setMetric('callsPeopleChartHelp', 'Recebidas e realizadas para as cinco pessoas com mais chamadas. Clique em uma barra para filtrar o painel por essa pessoa.');
     } else {
       setMetric('callsPeopleChartHeading', `Ligações de ${personSelect.value}`);
       setMetric('callsPeopleChartHelp', 'Visualização filtrada para a pessoa selecionada. Use “Limpar filtros” para voltar ao ranking.');
@@ -534,7 +637,7 @@
     dashboard.hidden = false;
     emptyState.hidden = true;
     renderTables(daily, people, filtered, totalCalls);
-    renderCharts(daily, people);
+    renderCharts(daily, people, chartPeriods);
     if (records.length) {
       setStatus(`${formatInteger(filtered.length)} registros no filtro · ${formatInteger(people.length)} pessoas · ${formatInteger(activeDays.length)} dias com chamadas.`, false);
     }
