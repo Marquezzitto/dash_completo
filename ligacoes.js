@@ -4,14 +4,18 @@
   const dateFrom = document.getElementById('callsDateFrom');
   const dateTo = document.getElementById('callsDateTo');
   const personSelect = document.getElementById('callsPerson');
+  const resetButton = document.getElementById('callsReset');
   const fileLabel = document.getElementById('callsFileLabel');
   const status = document.getElementById('callsStatus');
   const statusBadge = document.getElementById('callsStatusBadge');
   const statusBadgeText = document.getElementById('callsStatusBadgeText');
+  const dashboard = document.getElementById('callsDashboard');
+  const emptyState = document.getElementById('callsEmptyState');
   let records = [];
   let dailyChart = null;
-  let directionChart = null;
   let peopleChart = null;
+  let averageChart = null;
+  let timeMixChart = null;
 
   if (typeof lucide !== 'undefined') lucide.createIcons();
 
@@ -151,6 +155,23 @@
       .format(new Date(parts[0], parts[1] - 1, parts[2]));
   }
 
+  function longDateLabel(isoDate) {
+    const parts = isoDate.split('-').map(Number);
+    return new Intl.DateTimeFormat('pt-BR', {
+      weekday: 'long',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    }).format(new Date(parts[0], parts[1] - 1, parts[2]));
+  }
+
+  function formatPercent(value) {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'percent',
+      maximumFractionDigits: 1
+    }).format(value);
+  }
+
   function aggregate(list, key) {
     const result = new Map();
     list.forEach(record => {
@@ -162,7 +183,8 @@
           made: 0,
           receivedMinutes: 0,
           madeMinutes: 0,
-          rows: 0
+          rows: 0,
+          dates: new Set()
         });
       }
       const item = result.get(id);
@@ -171,8 +193,9 @@
       item.receivedMinutes += record.receivedMinutes;
       item.madeMinutes += record.madeMinutes;
       item.rows += 1;
+      if (record.received + record.made > 0) item.dates.add(record.date);
     });
-    return Array.from(result.values());
+    return Array.from(result.values()).map(item => ({ ...item, activeDays: item.dates.size }));
   }
 
   function filteredRecords() {
@@ -197,113 +220,237 @@
     document.getElementById(id).textContent = value;
   }
 
-  function renderTable(people) {
-    const body = document.getElementById('callsPeopleTable');
-    body.replaceChildren();
-    if (!people.length) {
-      const row = body.insertRow();
+  function renderTables(daily, people, list, totalCalls) {
+    const dailyBody = document.getElementById('callsDailyTable');
+    const peopleBody = document.getElementById('callsPeopleTable');
+    dailyBody.replaceChildren();
+    peopleBody.replaceChildren();
+
+    if (!daily.length) {
+      const row = dailyBody.insertRow();
       const cell = row.insertCell();
-      cell.colSpan = 6;
-      cell.className = 'calls-empty';
-      cell.textContent = 'Nenhum registro encontrado para os filtros selecionados.';
+      cell.colSpan = 7;
+      cell.className = 'empty-row';
+      cell.textContent = 'Nenhuma chamada encontrada para os filtros selecionados.';
+    } else {
+      const peopleByDate = new Map();
+      list.forEach(record => {
+        if (!peopleByDate.has(record.date)) peopleByDate.set(record.date, new Map());
+        const byPerson = peopleByDate.get(record.date);
+        const total = record.received + record.made;
+        byPerson.set(record.person, (byPerson.get(record.person) || 0) + total);
+      });
+
+      daily.forEach(day => {
+        const total = day.received + day.made;
+        const minutes = day.receivedMinutes + day.madeMinutes;
+        const dailyPeople = Array.from((peopleByDate.get(day.key) || new Map()).entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
+        const row = dailyBody.insertRow();
+        const values = [
+          longDateLabel(day.key),
+          formatInteger(day.received),
+          formatInteger(day.made),
+          formatInteger(total),
+          formatMinutes(minutes),
+          formatAverageMinutes(total ? minutes / total : 0),
+          dailyPeople.length && dailyPeople[0][1] > 0
+            ? `${dailyPeople[0][0]} (${formatInteger(dailyPeople[0][1])})`
+            : '—'
+        ];
+        values.forEach((value, index) => {
+          const cell = row.insertCell();
+          cell.textContent = value;
+          if (index > 0 && index < 6) cell.className = 'calls-number';
+        });
+      });
+    }
+
+    if (!people.length) {
+      const row = peopleBody.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 11;
+      cell.className = 'empty-row';
+      cell.textContent = 'Nenhuma pessoa encontrada para os filtros selecionados.';
       return;
     }
 
-    people.forEach(person => {
+    people.forEach((person, index) => {
       const total = person.received + person.made;
       const minutes = person.receivedMinutes + person.madeMinutes;
-      const row = body.insertRow();
-      [
+      const row = peopleBody.insertRow();
+      const values = [
+        String(index + 1),
         person.key,
-        formatInteger(total),
         formatInteger(person.received),
+        formatMinutes(person.receivedMinutes),
         formatInteger(person.made),
+        formatMinutes(person.madeMinutes),
+        formatInteger(total),
+        formatPercent(totalCalls ? total / totalCalls : 0),
+        formatInteger(person.activeDays),
         formatMinutes(minutes),
         formatAverageMinutes(total ? minutes / total : 0)
-      ].forEach((value, index) => {
+      ];
+      values.forEach((value, cellIndex) => {
         const cell = row.insertCell();
         cell.textContent = value;
-        if (index > 0) cell.className = 'calls-number';
+        if (cellIndex === 0) cell.className = 'calls-rank';
+        else if (cellIndex === 1) cell.className = 'calls-person';
+        else cell.className = 'calls-number';
       });
     });
   }
 
-  function chartOptions() {
+  function baseChartOptions() {
     return {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { labels: { color: '#cbd5e1', usePointStyle: true, boxWidth: 8 } },
-        tooltip: { mode: 'index', intersect: false }
-      },
-      scales: {
-        x: {
-          ticks: { color: '#94a3b8' },
-          grid: { color: 'rgba(148,163,184,.12)' }
+        legend: {
+          position: 'bottom',
+          labels: { color: '#cbd5e1', usePointStyle: true, boxWidth: 9, padding: 18 }
         },
-        y: {
-          beginAtZero: true,
-          ticks: { color: '#94a3b8', precision: 0 },
-          grid: { color: 'rgba(148,163,184,.12)' }
-        }
+        tooltip: { mode: 'index', intersect: false }
       }
     };
   }
 
+  function countScale(title) {
+    return {
+      beginAtZero: true,
+      stacked: true,
+      title: { display: true, text: title, color: '#94a3b8', font: { size: 11 } },
+      ticks: {
+        color: '#94a3b8',
+        precision: 0,
+        callback: value => formatInteger(value)
+      },
+      grid: { color: 'rgba(148,163,184,.12)' }
+    };
+  }
+
   function renderCharts(daily, people) {
-    [dailyChart, directionChart, peopleChart].forEach(chart => {
+    [dailyChart, peopleChart, averageChart, timeMixChart].forEach(chart => {
       if (chart) chart.destroy();
     });
     const labels = daily.map(item => dateLabel(item.key));
-    const dailyTotals = daily.map(item => item.received + item.made);
     const peopleTop = people.slice(0, 10).reverse();
 
     dailyChart = new Chart(document.getElementById('callsDailyChart'), {
-      type: 'line',
-      data: {
-        labels,
-        datasets: [{
-          label: 'Ligações',
-          data: dailyTotals,
-          borderColor: '#8b5cf6',
-          backgroundColor: 'rgba(139,92,246,.18)',
-          fill: true,
-          tension: .3
-        }]
-      },
-      options: chartOptions()
-    });
-
-    directionChart = new Chart(document.getElementById('callsDirectionChart'), {
       type: 'bar',
       data: {
         labels,
         datasets: [
-          { label: 'Recebidas', data: daily.map(item => item.received), backgroundColor: '#38bdf8', borderRadius: 4 },
-          { label: 'Realizadas', data: daily.map(item => item.made), backgroundColor: '#a78bfa', borderRadius: 4 }
+          { label: 'Recebidas', data: daily.map(item => item.received), backgroundColor: '#38bdf8', borderRadius: 4, stack: 'calls' },
+          { label: 'Realizadas', data: daily.map(item => item.made), backgroundColor: '#a78bfa', borderRadius: 4, stack: 'calls' }
         ]
       },
-      options: chartOptions()
+      options: {
+        ...baseChartOptions(),
+        scales: {
+          x: {
+            stacked: true,
+            ticks: { color: '#94a3b8' },
+            grid: { display: false }
+          },
+          y: countScale('Número de ligações')
+        }
+      }
     });
 
     peopleChart = new Chart(document.getElementById('callsPeopleChart'), {
       type: 'bar',
       data: {
         labels: peopleTop.map(item => item.key),
+        datasets: [
+          { label: 'Recebidas', data: peopleTop.map(item => item.received), backgroundColor: '#38bdf8', borderRadius: 4, stack: 'calls' },
+          { label: 'Realizadas', data: peopleTop.map(item => item.made), backgroundColor: '#a78bfa', borderRadius: 4, stack: 'calls' }
+        ]
+      },
+      options: {
+        ...baseChartOptions(),
+        indexAxis: 'y',
+        scales: {
+          x: countScale('Número de ligações'),
+          y: {
+            stacked: true,
+            ticks: { color: '#cbd5e1' },
+            grid: { display: false }
+          }
+        }
+      }
+    });
+
+    averageChart = new Chart(document.getElementById('callsAverageChart'), {
+      type: 'line',
+      data: {
+        labels,
         datasets: [{
-          label: 'Ligações',
-          data: peopleTop.map(item => item.received + item.made),
-          backgroundColor: '#10b981',
-          borderRadius: 4
+          label: 'Minutos por ligação',
+          data: daily.map(item => {
+            const calls = item.received + item.made;
+            return calls ? (item.receivedMinutes + item.madeMinutes) / calls : 0;
+          }),
+          borderColor: '#34d399',
+          backgroundColor: 'rgba(52,211,153,.15)',
+          pointBackgroundColor: '#34d399',
+          pointRadius: 4,
+          tension: .25,
+          fill: true
         }]
       },
       options: {
-        ...chartOptions(),
-        indexAxis: 'y',
-        plugins: { ...chartOptions().plugins, legend: { display: false } },
+        ...baseChartOptions(),
+        plugins: {
+          ...baseChartOptions().plugins,
+          tooltip: {
+            callbacks: {
+              label: context => `Média: ${formatAverageMinutes(context.parsed.y)}`
+            }
+          }
+        },
         scales: {
-          x: { ...chartOptions().scales.x, beginAtZero: true },
-          y: { ...chartOptions().scales.y, ticks: { color: '#cbd5e1' } }
+          x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+          y: {
+            beginAtZero: true,
+            title: { display: true, text: 'Minutos por ligação', color: '#94a3b8', font: { size: 11 } },
+            ticks: { color: '#94a3b8', callback: value => formatAverageMinutes(value) },
+            grid: { color: 'rgba(148,163,184,.12)' }
+          }
+        }
+      }
+    });
+
+    const receivedMinutes = daily.reduce((sum, item) => sum + item.receivedMinutes, 0);
+    const madeMinutes = daily.reduce((sum, item) => sum + item.madeMinutes, 0);
+    timeMixChart = new Chart(document.getElementById('callsTimeMixChart'), {
+      type: 'doughnut',
+      data: {
+        labels: ['Tempo em ligações recebidas', 'Tempo em ligações realizadas'],
+        datasets: [{
+          data: [receivedMinutes, madeMinutes],
+          backgroundColor: ['#38bdf8', '#a78bfa'],
+          borderColor: '#1e293b',
+          borderWidth: 3,
+          hoverOffset: 6
+        }]
+      },
+      options: {
+        ...baseChartOptions(),
+        cutout: '62%',
+        plugins: {
+          ...baseChartOptions().plugins,
+          tooltip: {
+            callbacks: {
+              label: context => {
+                const total = receivedMinutes + madeMinutes;
+                const value = Number(context.raw) || 0;
+                const share = total ? ` (${formatPercent(value / total)})` : '';
+                return `${context.label}: ${formatMinutes(value)}${share}`;
+              }
+            }
+          }
         }
       }
     });
@@ -313,25 +460,63 @@
     const filtered = filteredRecords();
     const totalReceived = filtered.reduce((sum, record) => sum + record.received, 0);
     const totalMade = filtered.reduce((sum, record) => sum + record.made, 0);
-    const minutes = filtered.reduce((sum, record) => sum + record.receivedMinutes + record.madeMinutes, 0);
+    const receivedMinutes = filtered.reduce((sum, record) => sum + record.receivedMinutes, 0);
+    const madeMinutes = filtered.reduce((sum, record) => sum + record.madeMinutes, 0);
+    const minutes = receivedMinutes + madeMinutes;
     const totalCalls = totalReceived + totalMade;
     const people = aggregate(filtered, 'person')
       .sort((a, b) => (b.received + b.made) - (a.received + a.made) || a.key.localeCompare(b.key, 'pt-BR'));
     const daily = aggregate(filtered, 'date').sort((a, b) => a.key.localeCompare(b.key));
-    const uniqueDays = new Set(filtered.map(record => record.date)).size;
+    const activeDays = daily.filter(day => day.received + day.made > 0);
+    const peakDay = activeDays.slice().sort((a, b) =>
+      (b.received + b.made) - (a.received + a.made) || a.key.localeCompare(b.key)
+    )[0];
+    const peakPerson = people.find(person => person.received + person.made > 0);
 
     setMetric('callsTotal', formatInteger(totalCalls));
-    setMetric('callsRecordsNote', `${formatInteger(filtered.length)} registros · ${formatInteger(people.length)} pessoas · ${formatInteger(uniqueDays)} dias`);
+    setMetric('callsRecordsNote', `${formatInteger(filtered.length)} registros · ${formatInteger(people.length)} pessoas`);
     setMetric('callsReceived', formatInteger(totalReceived));
-    setMetric('callsReceivedShare', `${totalCalls ? new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 }).format(totalReceived / totalCalls) : '0%'} do total`);
+    setMetric('callsReceivedShare', `${formatPercent(totalCalls ? totalReceived / totalCalls : 0)} do volume`);
     setMetric('callsMade', formatInteger(totalMade));
-    setMetric('callsMadeShare', `${totalCalls ? new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 }).format(totalMade / totalCalls) : '0%'} do total`);
+    setMetric('callsMadeShare', `${formatPercent(totalCalls ? totalMade / totalCalls : 0)} do volume`);
     setMetric('callsAverage', formatAverageMinutes(totalCalls ? minutes / totalCalls : 0));
-    setMetric('callsTimeTotal', `Tempo total: ${formatMinutes(minutes)}`);
-    renderTable(people);
+    setMetric('callsTimeTotal', formatMinutes(minutes));
+    setMetric('callsTimeSplit', `Recebidas: ${formatMinutes(receivedMinutes)} · Realizadas: ${formatMinutes(madeMinutes)}`);
+    setMetric('callsActiveDays', formatInteger(activeDays.length));
+    setMetric(
+      'callsDaysNote',
+      activeDays.length
+        ? `Média de ${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(totalCalls / activeDays.length)} ligações por dia`
+        : 'Nenhuma chamada no filtro'
+    );
+
+    setMetric('callsPeakDay', peakDay ? longDateLabel(peakDay.key) : 'Sem dados');
+    setMetric(
+      'callsPeakDayNote',
+      peakDay ? `${formatInteger(peakDay.received + peakDay.made)} ligações · ${formatInteger(peakDay.received)} recebidas e ${formatInteger(peakDay.made)} realizadas` : 'Ajuste os filtros ou carregue um relatório.'
+    );
+    setMetric('callsPeakPerson', peakPerson ? peakPerson.key : 'Sem dados');
+    setMetric(
+      'callsPeakPersonNote',
+      peakPerson
+        ? `${formatInteger(peakPerson.received + peakPerson.made)} ligações · ${formatPercent(totalCalls ? (peakPerson.received + peakPerson.made) / totalCalls : 0)} do volume`
+        : 'Ajuste os filtros ou carregue um relatório.'
+    );
+    const leadingType = totalReceived === totalMade ? 'Volumes iguais' : (totalReceived > totalMade ? 'Recebidas' : 'Realizadas');
+    const leadingCount = Math.max(totalReceived, totalMade);
+    const leadingShare = totalCalls ? leadingCount / totalCalls : 0;
+    setMetric('callsLeadingType', totalCalls ? leadingType : 'Sem dados');
+    setMetric(
+      'callsLeadingTypeNote',
+      totalCalls ? `${formatInteger(leadingCount)} ligações · ${formatPercent(leadingShare)} do volume total` : 'Ajuste os filtros ou carregue um relatório.'
+    );
+
+    dashboard.hidden = false;
+    emptyState.hidden = true;
+    renderTables(daily, people, filtered, totalCalls);
     renderCharts(daily, people);
     if (records.length) {
-      setStatus(`${formatInteger(filtered.length)} registros no período selecionado.`, false);
+      setStatus(`${formatInteger(filtered.length)} registros no filtro · ${formatInteger(people.length)} pessoas · ${formatInteger(activeDays.length)} dias com chamadas.`, false);
     }
   }
 
@@ -346,6 +531,7 @@
     dateTo.value = dates[dates.length - 1];
     dateFrom.disabled = false;
     dateTo.disabled = false;
+    resetButton.disabled = false;
 
     const people = Array.from(new Set(records.map(record => record.person))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
     personSelect.replaceChildren(new Option('Todas as pessoas', 'ALL'));
@@ -383,6 +569,14 @@
     const file = event.target.files[0];
     fileInput.value = '';
     return handleFile(file);
+  });
+  resetButton.addEventListener('click', () => {
+    if (!records.length) return;
+    const dates = records.map(record => record.date).sort();
+    dateFrom.value = dates[0];
+    dateTo.value = dates[dates.length - 1];
+    personSelect.value = 'ALL';
+    render();
   });
   [dateFrom, dateTo, personSelect].forEach(control => control.addEventListener('change', () => {
     if (dateFrom.value && dateTo.value && dateFrom.value > dateTo.value) {
