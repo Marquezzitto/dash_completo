@@ -42,23 +42,23 @@
     .calls-section-heading { display:flex; flex-direction:column; gap:5px; }
     .calls-section-heading h2 { font-size:1.08rem; }
     .calls-section-heading p { color:var(--text-secondary); font-size:.8rem; line-height:1.5; }
-    .calls-section-kicker { color:#a5b4fc; font-size:.68rem; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
+    .calls-section-kicker { color:#5eead4; font-size:.68rem; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
     .calls-kpi-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; }
     .calls-kpi { background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--radius); padding:16px; min-width:0; }
     .calls-kpi-label { color:var(--text-secondary); font-size:.7rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; line-height:1.4; }
     .calls-kpi-value { margin-top:9px; font-size:1.5rem; font-weight:700; overflow-wrap:anywhere; }
     .calls-kpi-note { margin-top:6px; font-size:.73rem; color:var(--text-secondary); line-height:1.45; }
     .calls-insight-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
-    .calls-insight { background:linear-gradient(140deg,rgba(99,102,241,.13),rgba(30,41,59,.55)); border:1px solid var(--border-color); border-radius:10px; padding:15px 16px; min-width:0; }
+    .calls-insight { background:var(--bg-card); border:1px solid var(--border-color); border-left:3px solid #14b8a6; border-radius:10px; padding:15px 16px; min-width:0; }
     .calls-insight-label { color:var(--text-secondary); font-size:.7rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
     .calls-insight-value { margin-top:6px; font-size:1rem; font-weight:700; overflow-wrap:anywhere; }
     .calls-insight-note { margin-top:5px; color:var(--text-secondary); font-size:.74rem; line-height:1.45; }
-    .calls-charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+    .calls-charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
     .calls-chart-card { min-width:0; }
     .calls-chart-card h3 { font-size:.95rem; }
     .calls-chart-card .card-header { margin-bottom:-8px; }
     .calls-chart-help { color:var(--text-secondary); font-size:.74rem; line-height:1.45; }
-    .calls-chart-container { position:relative; height:300px; width:100%; }
+    .calls-chart-container { position:relative; height:320px; width:100%; }
     .calls-table-card { min-width:0; }
     .calls-table-card .table-wrapper { max-height:440px; }
     .calls-table-card table { min-width:760px; }
@@ -68,7 +68,7 @@
     .calls-person { font-weight:600; white-space:nowrap; }
     .calls-table-note { margin-top:10px; color:var(--text-secondary); font-size:.74rem; line-height:1.5; }
     .calls-footnote { color:var(--text-secondary); font-size:.74rem; line-height:1.55; padding:0 2px; }
-    .calls-badge { display:inline-block; background:rgba(99,102,241,.16); color:#c7d2fe; padding:3px 7px; border-radius:5px; font-size:.72rem; white-space:nowrap; }
+    .calls-badge { display:inline-block; background:rgba(20,184,166,.14); color:#99f6e4; padding:3px 7px; border-radius:5px; font-size:.72rem; white-space:nowrap; }
     @media (max-width:1100px) {
       .calls-kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
     }
@@ -83,7 +83,7 @@
       .calls-upload { flex-wrap:wrap; }
       .calls-upload .btn-upload { margin-left:auto; }
       .calls-field { flex:1 1 135px; }
-      .calls-chart-container { height:260px; }
+      .calls-chart-container { height:280px; }
       .calls-header-controls { width:100%; }
     }
   </style>
@@ -221,18 +221,18 @@
         </div>
         <div class="calls-charts" style="margin-top:12px;">
           <article class="chart-card calls-chart-card">
-            <div class="card-header"><h3>Ligações por dia</h3></div>
-            <p class="calls-chart-help">Composição do volume diário: recebidas e realizadas.</p>
+            <div class="card-header"><h3 id="callsDailyChartHeading">Ligações no período</h3></div>
+            <p class="calls-chart-help" id="callsDailyChartHelp">Recebidas e realizadas, organizadas por data.</p>
             <div class="calls-chart-container"><canvas id="callsDailyChart"></canvas></div>
           </article>
           <article class="chart-card calls-chart-card">
-            <div class="card-header"><h3 id="callsPeopleChartHeading">Top 10 pessoas por volume</h3></div>
-            <p class="calls-chart-help" id="callsPeopleChartHelp">Recebidas e realizadas para as pessoas com mais chamadas. Clique em uma barra para filtrar o painel por essa pessoa.</p>
+            <div class="card-header"><h3 id="callsPeopleChartHeading">Top 5 pessoas por volume</h3></div>
+            <p class="calls-chart-help" id="callsPeopleChartHelp">Recebidas e realizadas para as cinco pessoas com mais chamadas. Clique em uma barra para filtrar o painel por essa pessoa.</p>
             <div class="calls-chart-container"><canvas id="callsPeopleChart"></canvas></div>
           </article>
           <article class="chart-card calls-chart-card">
-            <div class="card-header"><h3>Duração média por dia</h3></div>
-            <p class="calls-chart-help">Minutos totais do dia divididos pelo número de chamadas daquele dia.</p>
+            <div class="card-header"><h3 id="callsAverageChartHeading">Duração média por dia</h3></div>
+            <p class="calls-chart-help" id="callsAverageChartHelp">Minutos totais divididos pelo número de chamadas no período.</p>
             <div class="calls-chart-container"><canvas id="callsAverageChart"></canvas></div>
           </article>
           <article class="chart-card calls-chart-card">
