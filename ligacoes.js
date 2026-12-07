@@ -306,12 +306,13 @@
     return {
       responsive: true,
       maintainAspectRatio: false,
+      interaction: { mode: 'nearest', intersect: true },
       plugins: {
         legend: {
           position: 'bottom',
           labels: { color: '#cbd5e1', usePointStyle: true, boxWidth: 9, padding: 18 }
         },
-        tooltip: { mode: 'index', intersect: false }
+        tooltip: { mode: 'nearest', intersect: true }
       }
     };
   }
@@ -335,7 +336,7 @@
       if (chart) chart.destroy();
     });
     const labels = daily.map(item => dateLabel(item.key));
-    const peopleTop = people.slice(0, 10).reverse();
+    const peopleTop = people.slice(0, 10);
 
     dailyChart = new Chart(document.getElementById('callsDailyChart'), {
       type: 'bar',
@@ -351,7 +352,7 @@
         scales: {
           x: {
             stacked: true,
-            ticks: { color: '#94a3b8' },
+            ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 9, maxRotation: 0 },
             grid: { display: false }
           },
           y: countScale('Número de ligações')
@@ -375,9 +376,20 @@
           x: countScale('Número de ligações'),
           y: {
             stacked: true,
+            reverse: false,
             ticks: { color: '#cbd5e1' },
             grid: { display: false }
           }
+        },
+        onClick: (event, elements, chart) => {
+          if (!elements.length) return;
+          const selectedPerson = chart.data.labels[elements[0].index];
+          if (!selectedPerson || personSelect.value === selectedPerson) return;
+          personSelect.value = selectedPerson;
+          render();
+        },
+        onHover: (event, elements) => {
+          if (event.native) event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
         }
       }
     });
@@ -411,7 +423,7 @@
           }
         },
         scales: {
-          x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+          x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 9, maxRotation: 0 }, grid: { display: false } },
           y: {
             beginAtZero: true,
             title: { display: true, text: 'Minutos por ligação', color: '#94a3b8', font: { size: 11 } },
@@ -510,6 +522,14 @@
       'callsLeadingTypeNote',
       totalCalls ? `${formatInteger(leadingCount)} ligações · ${formatPercent(leadingShare)} do volume total` : 'Ajuste os filtros ou carregue um relatório.'
     );
+
+    if (personSelect.value === 'ALL') {
+      setMetric('callsPeopleChartHeading', 'Top 10 pessoas por volume');
+      setMetric('callsPeopleChartHelp', 'Recebidas e realizadas para as pessoas com mais chamadas. Clique em uma barra para filtrar o painel por essa pessoa.');
+    } else {
+      setMetric('callsPeopleChartHeading', `Ligações de ${personSelect.value}`);
+      setMetric('callsPeopleChartHelp', 'Visualização filtrada para a pessoa selecionada. Use “Limpar filtros” para voltar ao ranking.');
+    }
 
     dashboard.hidden = false;
     emptyState.hidden = true;
