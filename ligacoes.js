@@ -1,4 +1,6 @@
 (function () {
+  const SESSION_DATA_KEY = 'dashboardLigacoes:data:v1';
+  const SESSION_FILTER_KEY = 'dashboardLigacoes:filters:v1';
   const fileInput = document.getElementById('callsFileInput');
   const dropZone = document.getElementById('callsDropZone');
   const dateFrom = document.getElementById('callsDateFrom');
@@ -35,6 +37,105 @@
   function findColumn(headers, candidates) {
     const accepted = candidates.map(normalizeHeader);
     return headers.findIndex(header => accepted.includes(normalizeHeader(header)));
+  }
+
+  function isValidRecord(record) {
+    return record &&
+      typeof record.date === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(record.date) &&
+      typeof record.person === 'string' &&
+      record.person.trim() !== '' &&
+      ['received', 'made', 'receivedMinutes', 'madeMinutes'].every(key =>
+        typeof record[key] === 'number' && Number.isFinite(record[key]) && record[key] >= 0
+      );
+  }
+
+  function saveSessionData(nextRecords, name) {
+    try {
+      sessionStorage.setItem(SESSION_DATA_KEY, JSON.stringify({
+        version: 1,
+        fileName: name,
+        records: nextRecords
+      }));
+    } catch (error) {
+      try {
+        sessionStorage.removeItem(SESSION_DATA_KEY);
+      } catch (removeError) {
+        console.error('Não foi possível remover os dados antigos da sessão.', removeError);
+      }
+      throw new Error('A planilha foi carregada, mas não pôde ser mantida nesta aba. O armazenamento da sessão está indisponível ou sem espaço.');
+    }
+  }
+
+  function saveSessionFilters() {
+    try {
+      sessionStorage.setItem(SESSION_FILTER_KEY, JSON.stringify({
+        dateFrom: dateFrom.value,
+        dateTo: dateTo.value,
+        person: personSelect.value
+      }));
+      return true;
+    } catch (error) {
+      console.error('Não foi possível salvar os filtros desta sessão.', error);
+      return false;
+    }
+  }
+
+  function readSessionFilters(savedRecords) {
+    try {
+      const saved = sessionStorage.getItem(SESSION_FILTER_KEY);
+      if (!saved) return null;
+      const filters = JSON.parse(saved);
+      const dates = savedRecords.map(record => record.date);
+      const people = new Set(savedRecords.map(record => record.person));
+      const minDate = dates.reduce((min, date) => date < min ? date : min);
+      const maxDate = dates.reduce((max, date) => date > max ? date : max);
+      const from = typeof filters.dateFrom === 'string' && filters.dateFrom >= minDate && filters.dateFrom <= maxDate
+        ? filters.dateFrom
+        : minDate;
+      const to = typeof filters.dateTo === 'string' && filters.dateTo >= minDate && filters.dateTo <= maxDate
+        ? filters.dateTo
+        : maxDate;
+      return {
+        dateFrom: from <= to ? from : minDate,
+        dateTo: from <= to ? to : maxDate,
+        person: filters.person === 'ALL' || people.has(filters.person) ? filters.person : 'ALL'
+      };
+    } catch (error) {
+      console.error('Não foi possível recuperar os filtros desta sessão.', error);
+      return null;
+    }
+  }
+
+  function restoreSession() {
+    let saved;
+    try {
+      saved = sessionStorage.getItem(SESSION_DATA_KEY);
+    } catch (error) {
+      console.error('Não foi possível acessar o armazenamento desta aba.', error);
+      setStatus('O armazenamento desta aba está indisponível. Carregue a planilha novamente.', true);
+      return;
+    }
+    if (!saved) return;
+
+    try {
+      const data = JSON.parse(saved);
+      if (
+        data.version !== 1 ||
+        typeof data.fileName !== 'string' ||
+        !Array.isArray(data.records) ||
+        data.records.length === 0 ||
+        !data.records.every(isValidRecord)
+      ) {
+        throw new Error('Os dados salvos nesta aba estão incompletos.');
+      }
+      const filters = readSessionFilters(data.records);
+      loadRecords(data.records, data.fileName, { persist: false, filters });
+      setStatus('Planilha recuperada nesta aba. Os dados permanecem enquanto ela estiver aberta.', false);
+    } catch (error) {
+      console.error('Não foi possível recuperar a planilha desta aba.', error);
+      setStatus('Não foi possível recuperar a planilha salva nesta aba. Carregue o arquivo novamente.', true);
+    }
   }
 
   function parseDate(value) {
@@ -641,17 +742,33 @@
     if (records.length) {
       setStatus(`${formatInteger(filtered.length)} registros no filtro · ${formatInteger(people.length)} pessoas · ${formatInteger(activeDays.length)} dias com chamadas.`, false);
     }
+    const filtersSaved = saveSessionFilters();
+    if (!filtersSaved) {
+      setStatus('Os filtros não puderam ser salvos nesta aba. Seus dados continuam carregados até você sair.', true);
+    }
+    return filtersSaved;
   }
 
-  function loadRecords(nextRecords, name) {
+  function loadRecords(nextRecords, name, options) {
+    const settings = options || {};
+    let dataSaved = true;
+    if (settings.persist !== false) {
+      try {
+        saveSessionData(nextRecords, name);
+      } catch (error) {
+        dataSaved = false;
+        console.error(error);
+      }
+    }
+
     records = nextRecords;
     const dates = records.map(record => record.date).sort();
     dateFrom.min = dates[0];
     dateFrom.max = dates[dates.length - 1];
     dateTo.min = dates[0];
     dateTo.max = dates[dates.length - 1];
-    dateFrom.value = dates[0];
-    dateTo.value = dates[dates.length - 1];
+    dateFrom.value = settings.filters ? settings.filters.dateFrom : dates[0];
+    dateTo.value = settings.filters ? settings.filters.dateTo : dates[dates.length - 1];
     dateFrom.disabled = false;
     dateTo.disabled = false;
     resetButton.disabled = false;
@@ -659,10 +776,26 @@
     const people = Array.from(new Set(records.map(record => record.person))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
     personSelect.replaceChildren(new Option('Todas as pessoas', 'ALL'));
     people.forEach(person => personSelect.add(new Option(person, person)));
+    personSelect.value = settings.filters ? settings.filters.person : 'ALL';
     personSelect.disabled = false;
     fileLabel.textContent = name;
     dropZone.classList.add('loaded');
-    render();
+    const filtersSaved = render();
+
+    if (settings.persist === false) {
+      setStatus(
+        filtersSaved
+          ? `Planilha recuperada nesta aba. ${formatInteger(records.length)} registros disponíveis enquanto ela permanecer aberta.`
+          : 'Planilha recuperada, mas os filtros não puderam ser salvos nesta aba.',
+        !filtersSaved
+      );
+    } else if (!dataSaved) {
+      setStatus('Planilha carregada, mas não pôde ser salva nesta aba. O armazenamento está indisponível ou sem espaço.', true);
+    } else if (filtersSaved) {
+      setStatus(`Planilha salva nesta aba. ${formatInteger(records.length)} registros disponíveis até você fechá-la.`, false);
+    } else {
+      setStatus('Planilha salva nesta aba, mas os filtros não puderam ser mantidos.', true);
+    }
   }
 
   async function handleFile(file) {
@@ -718,4 +851,5 @@
     dropZone.classList.remove('dragging');
     handleFile(event.dataTransfer.files[0]);
   });
+  restoreSession();
 })();
